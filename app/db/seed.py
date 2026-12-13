@@ -1,5 +1,6 @@
-"""Add starter data: one fake user and one mock station.
+"""Add starter data: one fake user and one mock station per track.
 
+The tracks themselves are added by the migrations.
 Run with: python -m app.db.seed
 Safe to run more than once.
 """
@@ -8,7 +9,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 FAKE_USER_EMAIL = "student@example.com"
-MOCK_STATION_ID = "arm-1"
+
+# Mock stations, one per track. Each mock station runs on its own port.
+MOCK_STATIONS = [
+    {"id": "arm-1", "robot_type": "arm", "address": "http://localhost:8001"},
+    {"id": "mbot-1", "robot_type": "mbot", "address": "http://localhost:8002"},
+    {"id": "vehicle-1", "robot_type": "vehicle", "address": "http://localhost:8003"},
+]
 
 
 def seed(db: Session) -> None:
@@ -16,8 +23,9 @@ def seed(db: Session) -> None:
 
     if db.scalar(select(User).where(User.email == FAKE_USER_EMAIL)) is None:
         db.add(User(name="Test Student", email=FAKE_USER_EMAIL))
-    if db.get(Station, MOCK_STATION_ID) is None:
-        db.add(Station(id=MOCK_STATION_ID, robot_type="arm", address="http://localhost:8001"))
+    for station in MOCK_STATIONS:
+        if db.get(Station, station["id"]) is None:
+            db.add(Station(**station))
     db.commit()
 
 
@@ -26,4 +34,5 @@ if __name__ == "__main__":
 
     with SessionLocal() as db:
         seed(db)
-    print(f"Seeded user {FAKE_USER_EMAIL} and station {MOCK_STATION_ID}")
+    ids = ", ".join(s["id"] for s in MOCK_STATIONS)
+    print(f"Seeded user {FAKE_USER_EMAIL} and stations {ids}")

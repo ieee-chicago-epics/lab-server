@@ -3,7 +3,7 @@ import asyncio
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.db.database import get_db
 from app.db.models import Station
@@ -14,7 +14,8 @@ router = APIRouter()
 
 class StationOut(BaseModel):
     id: str
-    robot_type: str
+    robot_type: str  # track id, e.g. "arm"
+    track_name: str  # e.g. "Robotic Arm"
     status: str
 
 
@@ -28,9 +29,11 @@ async def list_stations(
     db: Session = Depends(get_db),
     client: StationClient = Depends(get_station_client),
 ) -> list[StationOut]:
-    stations = list(db.scalars(select(Station).order_by(Station.id)))
+    stations = list(
+        db.scalars(select(Station).options(joinedload(Station.track)).order_by(Station.id))
+    )
     states = await get_states(stations, client)
     return [
-        StationOut(id=s.id, robot_type=s.robot_type, status=state)
+        StationOut(id=s.id, robot_type=s.robot_type, track_name=s.track.name, status=state)
         for s, state in zip(stations, states)
     ]

@@ -2,16 +2,20 @@ import os
 
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://test:test@localhost:5432/test")
 
+from pathlib import Path  # noqa: E402
+
 import pytest  # noqa: E402
+from alembic import command  # noqa: E402
+from alembic.config import Config  # noqa: E402
 from sqlalchemy import create_engine  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
 
 from app.db.database import get_db  # noqa: E402
-from app.db.models import Base  # noqa: E402
 from app.db.seed import seed  # noqa: E402
 from app.main import app  # noqa: E402
 from app.stations.client import StationUnavailable, get_station_client  # noqa: E402
 
+ROOT = Path(__file__).resolve().parent.parent
 ARM_1 = "http://localhost:8001"  # address of the seeded mock station
 
 
@@ -43,8 +47,12 @@ class FakeStationClient:
 
 @pytest.fixture
 def db(tmp_path):
-    engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}")
-    Base.metadata.create_all(engine)
+    url = f"sqlite:///{tmp_path / 'test.db'}"
+    config = Config(str(ROOT / "alembic.ini"))
+    config.set_main_option("script_location", str(ROOT / "migrations"))
+    config.set_main_option("sqlalchemy.url", url)
+    command.upgrade(config, "head")  # same tables and tracks as the real database
+    engine = create_engine(url)
     SessionLocal = sessionmaker(bind=engine)
     with SessionLocal() as session:
         seed(session)
