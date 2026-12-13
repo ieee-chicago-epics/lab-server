@@ -78,13 +78,16 @@ Draft. Agree on any change before building it.
 | GET | `/auth/login` | Start Google sign-in | Redirect to Google |
 | GET | `/auth/callback` | Google sends the user back here | Sets session cookie, redirects to app |
 | GET | `/me` | Current user | `{id, name, email}` |
-| GET | `/stations` | List stations and their status | `[{id, robot_type, status}]` |
-| POST | `/sessions` | Join a free station | `{session_id, station_id, robot_type, ends_at, video_url}` |
+| GET | `/tracks` | List the tracks in order, and whether any of their stations is free | `[{id, name, level, available}]` |
+| GET | `/stations` | List stations and their status, in track order | `[{id, robot_type, track_name, level, status}]` |
+| POST | `/sessions` | Join a track: `{track_id}` picks a free station in it; no body picks any free station | `{session_id, station_id, robot_type, track_name, ends_at, video_url}` |
 | POST | `/sessions/{id}/runs` | Submit code `{code}` | `{run_id}` (201) or `{errors: [{line, message}]}` (400) |
 | POST | `/runs/{id}/stop` | Stop a running program | `{ok}` |
 | POST | `/sessions/{id}/reset-robot` | Send the robot home | `{ok}` |
 | POST | `/sessions/{id}/end` | End the session early | `{ok}` |
 | WS | `/sessions/{id}/stream` | Live events | see below |
+
+**Tracks** (`robot_type` is the track id), in display order: `mbot` = Maze Robot (Entry), `arm` = Robotic Arm (Intermediate), `vehicle` = Self-Driving Vehicle (Advanced). The seed adds one mock station per unit in lab-docs: `mbot-1`…`mbot-5`, `arm-1`, `arm-2`, `vehicle-1`…`vehicle-3`. A station is free when its robot reports `available` and no student holds it; `GET /stations` shows a held station as `in_use`. They are stored in the `tracks` table and added by the migrations.
 
 **WebSocket events** (JSON, one per message):
 
@@ -147,7 +150,7 @@ With the containers running, in a second terminal:
 
 ```bash
 docker compose exec backend alembic upgrade head    # create or update the tables
-docker compose exec backend python -m app.db.seed   # add the fake user and the mock station arm-1
+docker compose exec backend python -m app.db.seed   # add the fake user and the 10 mock stations
 ```
 
 Both commands are safe to run again. Run `alembic upgrade head` again whenever you pull new migrations.

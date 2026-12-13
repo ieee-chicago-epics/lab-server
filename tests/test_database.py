@@ -6,7 +6,7 @@ from alembic.config import Config
 from sqlalchemy import create_engine, func, inspect, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Station, User
+from app.db.models import Station, Track, User
 from app.db.seed import seed
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -28,7 +28,19 @@ def test_migration_creates_all_tables(db_url):
     command.upgrade(alembic_config(db_url), "head")
 
     tables = set(inspect(create_engine(db_url)).get_table_names())
-    assert {"users", "stations", "sessions", "runs"} <= tables
+    assert {"tracks", "users", "stations", "sessions", "runs"} <= tables
+
+
+def test_migration_adds_the_three_tracks_in_order(db_url):
+    command.upgrade(alembic_config(db_url), "head")
+
+    with Session(create_engine(db_url)) as db:
+        tracks = [(t.id, t.name, t.level) for t in db.scalars(select(Track).order_by(Track.position))]
+    assert tracks == [
+        ("mbot", "Maze Robot", "Entry"),
+        ("arm", "Robotic Arm", "Intermediate"),
+        ("vehicle", "Self-Driving Vehicle", "Advanced"),
+    ]
 
 
 def test_migration_matches_models(db_url):
@@ -46,7 +58,7 @@ def test_migration_downgrades_cleanly(db_url):
     assert tables <= {"alembic_version"}
 
 
-def test_seed_adds_fake_user_and_mock_station_once(db_url):
+def test_seed_adds_fake_user_and_all_stations_once(db_url):
     command.upgrade(alembic_config(db_url), "head")
 
     with Session(create_engine(db_url)) as db:
@@ -54,7 +66,8 @@ def test_seed_adds_fake_user_and_mock_station_once(db_url):
         seed(db)  # running twice must not duplicate anything
 
         assert db.scalar(select(func.count()).select_from(User)) == 1
-        station = db.get(Station, "arm-1")
-        assert station is not None
-        assert station.robot_type == "arm"
-        assert station.address == "http://localhost:8001"
+        per_track = {t.id: len(t.stations) for t in db.scalars(select(Track))}
+        assert per_track == {"mbot": 5, "arm": 2, "vehicle": 3}
+        addresses = [s.address for s in db.scalars(select(Station))]
+        assert len(set(addresses)) == 10  # every mock station has its own port
+        assert db.get(Station, "arm-1").address == "http://localhost:8001"

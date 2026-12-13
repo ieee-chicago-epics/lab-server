@@ -24,14 +24,30 @@ class User(Base):
     sessions: Mapped[list["Session"]] = relationship(back_populates="user")
 
 
+class Track(Base):
+    """A kind of robot students can learn with, e.g. "Robotic Arm"."""
+
+    __tablename__ = "tracks"
+
+    id: Mapped[str] = mapped_column(String(50), primary_key=True)  # e.g. "arm"
+    name: Mapped[str] = mapped_column(String(100))  # shown to students
+    level: Mapped[str] = mapped_column(String(50))  # e.g. "Entry"
+    position: Mapped[int]  # display order, easiest first
+
+    stations: Mapped[list["Station"]] = relationship(back_populates="track")
+
+
 class Station(Base):
     __tablename__ = "stations"
 
     id: Mapped[str] = mapped_column(String(50), primary_key=True)  # e.g. "arm-1"
-    robot_type: Mapped[str] = mapped_column(String(50))
+    robot_type: Mapped[str] = mapped_column(
+        ForeignKey("tracks.id", name="fk_stations_robot_type_tracks")
+    )
     address: Mapped[str] = mapped_column(String(200))  # e.g. "http://localhost:8001"
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
+    track: Mapped[Track] = relationship(back_populates="stations")
     sessions: Mapped[list["Session"]] = relationship(back_populates="station")
 
 
