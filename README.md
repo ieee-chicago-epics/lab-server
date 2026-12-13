@@ -17,7 +17,7 @@ Students move through three kinds of robots, from beginner to advanced:
 | Track | Level | Stations | What's at each station | What students learn |
 |---|---|---|---|---|
 | **Maze Robot** | Entry | 5 | A Makeblock mBot2 | Motor control, sensors, line following, obstacle avoidance |
-| **Robotic Arm** | Intermediate | 3 | Two 6-axis SO-ARM101 arms (one leader, one follower) and a depth camera | Pick-and-place, inverse kinematics, leader/follower imitation learning |
+| **Robotic Arm** | Intermediate | 2 | Two 6-axis SO-ARM101 arms (one leader, one follower) and a depth camera | Pick-and-place, inverse kinematics, leader/follower imitation learning |
 | **Self-Driving Vehicle** | Advanced | 3 | A self-built 1/10 scale RC truck with a Jetson Orin Nano Super, 360° LiDAR, a camera and wireless charging | SLAM navigation and deep-learning visual driving through an obstacle course |
 
 Students choose a track, and the system gives them any free station in it.
