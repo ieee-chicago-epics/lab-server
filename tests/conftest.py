@@ -1,3 +1,71 @@
 import os
 
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://test:test@localhost:5432/test")
+
+import pytest  # noqa: E402
+from sqlalchemy import create_engine  # noqa: E402
+from sqlalchemy.orm import sessionmaker  # noqa: E402
+
+from app.db.database import get_db  # noqa: E402
+from app.db.models import Base  # noqa: E402
+from app.db.seed import seed  # noqa: E402
+from app.main import app  # noqa: E402
+from app.stations.client import StationUnavailable, get_station_client  # noqa: E402
+
+ARM_1 = "http://localhost:8001"  # address of the seeded mock station
+
+
+class FakeStationClient:
+    """Pretends to be the stations, and records what the backend asked them."""
+
+    def __init__(self, states: dict[str, str]) -> None:
+        self.states = states  # address -> state; unknown addresses are offline
+        self.run_reply: tuple[bool, str | None] | None = (True, None)  # None = no answer
+        self.stop_reply: bool | None = True  # None = no answer
+        self.runs: list[dict] = []
+        self.stops: list[dict] = []
+
+    async def get_state(self, address: str) -> str:
+        return self.states.get(address, "offline")
+
+    async def start_run(self, address, run_id, code, timeout_s, memory_mb):
+        self.runs.append({"address": address, "run_id": run_id, "code": code})
+        if self.run_reply is None:
+            raise StationUnavailable("no answer")
+        return self.run_reply
+
+    async def stop_run(self, address, run_id):
+        self.stops.append({"address": address, "run_id": run_id})
+        if self.stop_reply is None:
+            raise StationUnavailable("no answer")
+        return self.stop_reply
+
+
+@pytest.fixture
+def db(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    Base.metadata.create_all(engine)
+    SessionLocal = sessionmaker(bind=engine)
+    with SessionLocal() as session:
+        seed(session)
+
+    def override_get_db():
+        with SessionLocal() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    with SessionLocal() as session:
+        yield session
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def stations(db):
+    """Set what each station answers. Returns the fake so tests can check what was sent."""
+
+    def set_states(states: dict[str, str]) -> FakeStationClient:
+        fake = FakeStationClient(states)
+        app.dependency_overrides[get_station_client] = lambda: fake
+        return fake
+
+    return set_states
