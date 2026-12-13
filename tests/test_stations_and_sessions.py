@@ -4,53 +4,12 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy import select
 
-from app.db.database import get_db
-from app.db.models import Base, Station
+from app.db.models import Station
 from app.db.models import Session as LabSession
-from app.db.seed import seed
 from app.main import app
-from app.stations.client import StationClient, get_station_client
-
-
-class FakeStationClient:
-    """Pretends to be the stations. Maps address -> state; unknown addresses are offline."""
-
-    def __init__(self, states: dict[str, str]) -> None:
-        self.states = states
-
-    async def get_state(self, address: str) -> str:
-        return self.states.get(address, "offline")
-
-
-@pytest.fixture
-def db(tmp_path):
-    engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}")
-    Base.metadata.create_all(engine)
-    SessionLocal = sessionmaker(bind=engine)
-    with SessionLocal() as session:
-        seed(session)
-
-    def override_get_db():
-        with SessionLocal() as session:
-            yield session
-
-    app.dependency_overrides[get_db] = override_get_db
-    with SessionLocal() as session:
-        yield session
-    app.dependency_overrides.clear()
-
-
-@pytest.fixture
-def stations(db):
-    """Set what each station answers. arm-1 is at http://localhost:8001 (from the seed)."""
-
-    def set_states(states: dict[str, str]) -> None:
-        app.dependency_overrides[get_station_client] = lambda: FakeStationClient(states)
-
-    return set_states
+from app.stations.client import StationClient
 
 
 client = TestClient(app)

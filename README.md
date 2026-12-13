@@ -80,7 +80,7 @@ Draft. Agree on any change before building it.
 | GET | `/me` | Current user | `{id, name, email}` |
 | GET | `/stations` | List stations and their status | `[{id, robot_type, status}]` |
 | POST | `/sessions` | Join a free station | `{session_id, station_id, robot_type, ends_at, video_url}` |
-| POST | `/sessions/{id}/runs` | Submit code `{code}` | `{run_id}` or `{errors: [{line, message}]}` |
+| POST | `/sessions/{id}/runs` | Submit code `{code}` | `{run_id}` (201) or `{errors: [{line, message}]}` (400) |
 | POST | `/runs/{id}/stop` | Stop a running program | `{ok}` |
 | POST | `/sessions/{id}/reset-robot` | Send the robot home | `{ok}` |
 | POST | `/sessions/{id}/end` | End the session early | `{ok}` |
