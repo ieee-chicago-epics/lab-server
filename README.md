@@ -141,6 +141,25 @@ This starts PostgreSQL and the backend. Then check:
 - <http://localhost:8000/health> returns `{"ok": true}`
 - <http://localhost:8000/docs> opens the interactive API docs
 
+### Set up the database
+
+With the containers running, in a second terminal:
+
+```bash
+docker compose exec backend alembic upgrade head    # create or update the tables
+docker compose exec backend python -m app.db.seed   # add the fake user and the mock station arm-1
+```
+
+Both commands are safe to run again. Run `alembic upgrade head` again whenever you pull new migrations.
+
+**Changing the tables:** edit the models in `app/db/models.py`, then generate a migration and check it before committing:
+
+```bash
+docker compose exec backend alembic revision --autogenerate -m "describe the change"
+```
+
+The file is created inside the container, so copy it out with `docker compose cp backend:/app/migrations/versions/. migrations/versions/`.
+
 Stop with `Ctrl+C`. Run `docker compose down` to remove the containers; add `-v` to also delete the database data.
 
 ### Configuration
