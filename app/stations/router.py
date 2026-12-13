@@ -1,4 +1,5 @@
 import asyncio
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -6,6 +7,7 @@ from sqlalchemy import Select, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.db.database import get_db
+from app.db.models import Session as LabSession
 from app.db.models import Station, Track
 from app.stations.client import StationClient, get_station_client
 
@@ -17,7 +19,7 @@ class StationOut(BaseModel):
     robot_type: str  # track id, e.g. "arm"
     track_name: str  # e.g. "Robotic Arm"
     level: str  # e.g. "Entry"
-    status: str
+    status: str  # a station state, or "in_use" when a student holds it
 
 
 def stations_in_order() -> Select[tuple[Station]]:
@@ -28,6 +30,16 @@ def stations_in_order() -> Select[tuple[Station]]:
         .options(joinedload(Station.track))
         .order_by(Track.position, Station.id)
     )
+
+
+def busy_station_ids(db: Session, now: datetime) -> set[str]:
+    """Stations that already have a session that hasn't ended."""
+    rows = db.scalars(
+        select(LabSession.station_id).where(
+            LabSession.ended_at.is_(None), LabSession.ends_at > now
+        )
+    )
+    return set(rows)
 
 
 async def get_states(stations: list[Station], client: StationClient) -> list[str]:
@@ -42,6 +54,12 @@ async def list_stations(
 ) -> list[StationOut]:
     stations = list(db.scalars(stations_in_order()))
     states = await get_states(stations, client)
+    # A robot can be idle while a student holds it; show that as "in_use".
+    held = busy_station_ids(db, datetime.now(UTC))
+    states = [
+        "in_use" if s.id in held and state == "available" else state
+        for s, state in zip(stations, states)
+    ]
     return [
         StationOut(
             id=s.id,

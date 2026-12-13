@@ -14,47 +14,69 @@ from app.stations.client import StationClient
 client = TestClient(app)
 
 
-def test_list_stations_shows_status(stations):
-    stations({"http://localhost:8001": "available"})
+# Seeded addresses: arm-1 8001, mbot-1 8002, vehicle-1 8003, mbot-2..5 8004-8007,
+# arm-2 8008, vehicle-2 8009, vehicle-3 8010. Addresses not given to the fake are offline.
+ARM_1 = "http://localhost:8001"
+ARM_2 = "http://localhost:8008"
+VEHICLE_1 = "http://localhost:8003"
+
+
+def test_list_stations_in_track_order(stations):
+    stations({ARM_1: "available"})
 
     response = client.get("/stations")
 
     assert response.status_code == 200
+    body = response.json()
+    assert [s["id"] for s in body] == [
+        "mbot-1", "mbot-2", "mbot-3", "mbot-4", "mbot-5",
+        "arm-1", "arm-2",
+        "vehicle-1", "vehicle-2", "vehicle-3",
+    ]  # fmt: skip
+    arm_1 = body[5]
+    assert arm_1 == {
+        "id": "arm-1",
+        "robot_type": "arm",
+        "track_name": "Robotic Arm",
+        "level": "Intermediate",
+        "status": "available",
+    }
+    assert body[0]["status"] == "offline"
+
+
+def test_list_tracks_in_order_with_availability(stations):
+    stations({ARM_2: "available", VEHICLE_1: "running"})
+
+    response = client.get("/tracks")
+
+    assert response.status_code == 200
     assert response.json() == [
-        {
-            "id": "mbot-1",
-            "robot_type": "mbot",
-            "track_name": "Maze Robot",
-            "level": "Entry",
-            "status": "offline",
-        },
-        {
-            "id": "arm-1",
-            "robot_type": "arm",
-            "track_name": "Robotic Arm",
-            "level": "Intermediate",
-            "status": "available",
-        },
-        {
-            "id": "vehicle-1",
-            "robot_type": "vehicle",
-            "track_name": "Self-Driving Vehicle",
-            "level": "Advanced",
-            "status": "offline",
-        },
+        {"id": "mbot", "name": "Maze Robot", "level": "Entry", "available": False},
+        {"id": "arm", "name": "Robotic Arm", "level": "Intermediate", "available": True},
+        {"id": "vehicle", "name": "Self-Driving Vehicle", "level": "Advanced", "available": False},
     ]
 
 
-def test_list_stations_shows_offline_when_station_does_not_answer(stations):
-    stations({})
+def test_track_not_available_when_its_only_free_robot_is_held(stations):
+    stations({ARM_1: "available"})
+    client.post("/sessions", json={"track_id": "arm"})
 
-    response = client.get("/stations")
+    tracks = {t["id"]: t["available"] for t in client.get("/tracks").json()}
 
-    assert [s["status"] for s in response.json()] == ["offline", "offline", "offline"]
+    assert tracks["arm"] is False
+
+
+def test_track_still_available_while_another_unit_is_free(stations):
+    stations({ARM_1: "available", ARM_2: "available"})
+    client.post("/sessions", json={"track_id": "arm"})
+
+    tracks = {t["id"]: t["available"] for t in client.get("/tracks").json()}
+
+    assert tracks["arm"] is True
 
 
 def test_create_session_on_free_station(db, stations):
-    stations({"http://localhost:8001": "available"})
+    stations({ARM_1: "available"})
 
     response = client.post("/sessions")
 
@@ -68,45 +90,56 @@ def test_create_session_on_free_station(db, stations):
     assert db.get(LabSession, body["session_id"]) is not None
 
 
-def test_create_session_skips_busy_and_offline_stations(db, stations):
-    # arm-1 is busy, mbot-1 doesn't answer, vehicle-1 is free
-    stations({"http://localhost:8001": "running", "http://localhost:8003": "available"})
+def test_create_session_skips_busy_and_offline_stations(stations):
+    # arm-1 is busy, every mBot is offline, vehicle-1 is free
+    stations({ARM_1: "running", VEHICLE_1: "available"})
 
     response = client.post("/sessions")
 
     assert response.status_code == 201
     assert response.json()["station_id"] == "vehicle-1"
-    assert response.json()["robot_type"] == "vehicle"
 
 
-def test_create_session_on_chosen_station(stations):
-    stations({"http://localhost:8001": "available", "http://localhost:8003": "available"})
+def test_list_stations_shows_in_use_when_a_student_holds_it(stations):
+    stations({ARM_1: "available"})
+    client.post("/sessions", json={"track_id": "arm"})
 
-    response = client.post("/sessions", json={"station_id": "vehicle-1"})
+    response = client.get("/stations")
+
+    arm = next(s for s in response.json() if s["id"] == "arm-1")
+    assert arm["status"] == "in_use"
+
+
+def test_create_session_on_chosen_track_picks_a_free_unit(stations):
+    stations({ARM_1: "running", ARM_2: "available", VEHICLE_1: "available"})
+
+    response = client.post("/sessions", json={"track_id": "arm"})
 
     assert response.status_code == 201
-    assert response.json()["station_id"] == "vehicle-1"
+    assert response.json()["station_id"] == "arm-2"
+    assert response.json()["robot_type"] == "arm"
+    assert response.json()["track_name"] == "Robotic Arm"
 
 
-def test_create_session_on_chosen_station_that_is_not_free(stations):
-    stations({"http://localhost:8001": "available", "http://localhost:8003": "running"})
+def test_create_session_on_track_with_no_free_unit(stations):
+    stations({ARM_1: "available", VEHICLE_1: "running"})
 
-    response = client.post("/sessions", json={"station_id": "vehicle-1"})
+    response = client.post("/sessions", json={"track_id": "vehicle"})
 
     assert response.status_code == 409
-    assert "That station isn't free" in response.json()["detail"]
+    assert "No Self-Driving Vehicle is free" in response.json()["detail"]
 
 
-def test_create_session_on_unknown_station(stations):
-    stations({"http://localhost:8001": "available"})
+def test_create_session_on_unknown_track(stations):
+    stations({ARM_1: "available"})
 
-    response = client.post("/sessions", json={"station_id": "nope-1"})
+    response = client.post("/sessions", json={"track_id": "nope"})
 
     assert response.status_code == 404
 
 
 def test_create_session_fails_when_no_station_is_free(stations):
-    stations({"http://localhost:8001": "running"})
+    stations({ARM_1: "running"})
 
     response = client.post("/sessions")
 
@@ -115,7 +148,7 @@ def test_create_session_fails_when_no_station_is_free(stations):
 
 
 def test_station_with_active_session_is_not_given_out_twice(db, stations):
-    stations({"http://localhost:8001": "available"})
+    stations({ARM_1: "available"})
 
     first = client.post("/sessions")
     second = client.post("/sessions")

@@ -58,7 +58,7 @@ def test_migration_downgrades_cleanly(db_url):
     assert tables <= {"alembic_version"}
 
 
-def test_seed_adds_fake_user_and_one_station_per_track_once(db_url):
+def test_seed_adds_fake_user_and_all_stations_once(db_url):
     command.upgrade(alembic_config(db_url), "head")
 
     with Session(create_engine(db_url)) as db:
@@ -66,10 +66,8 @@ def test_seed_adds_fake_user_and_one_station_per_track_once(db_url):
         seed(db)  # running twice must not duplicate anything
 
         assert db.scalar(select(func.count()).select_from(User)) == 1
-        stations = {s.id: (s.robot_type, s.address) for s in db.scalars(select(Station))}
-        assert stations == {
-            "arm-1": ("arm", "http://localhost:8001"),
-            "mbot-1": ("mbot", "http://localhost:8002"),
-            "vehicle-1": ("vehicle", "http://localhost:8003"),
-        }
-        assert db.get(Station, "mbot-1").track.name == "Maze Robot"
+        per_track = {t.id: len(t.stations) for t in db.scalars(select(Track))}
+        assert per_track == {"mbot": 5, "arm": 2, "vehicle": 3}
+        addresses = [s.address for s in db.scalars(select(Station))]
+        assert len(set(addresses)) == 10  # every mock station has its own port
+        assert db.get(Station, "arm-1").address == "http://localhost:8001"

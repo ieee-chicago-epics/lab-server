@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.db.models import Session as LabSession
-from app.db.models import Station, User
+from app.db.models import Track, User
 from app.db.seed import FAKE_USER_EMAIL
 from app.stations.client import StationClient, get_station_client
-from app.stations.router import get_states, stations_in_order
+from app.stations.router import stations_in_order
+from app.tracks.router import free_station_ids
 
 router = APIRouter()
 
@@ -23,25 +24,16 @@ _assign_lock = asyncio.Lock()
 
 
 class SessionIn(BaseModel):
-    station_id: str | None = None  # leave out to get any free station
+    track_id: str | None = None  # e.g. "arm"; leave out to get any free station
 
 
 class SessionOut(BaseModel):
     session_id: str
     station_id: str
-    robot_type: str
+    robot_type: str  # track id
+    track_name: str
     ends_at: datetime
     video_url: str
-
-
-def busy_station_ids(db: Session, now: datetime) -> set[str]:
-    """Stations that already have a session that hasn't ended."""
-    rows = db.scalars(
-        select(LabSession.station_id).where(
-            LabSession.ended_at.is_(None), LabSession.ends_at > now
-        )
-    )
-    return set(rows)
 
 
 @router.post("/sessions", status_code=201)
@@ -57,21 +49,20 @@ async def create_session(
 
     async with _assign_lock:
         now = datetime.now(UTC)
-        busy = busy_station_ids(db, now)
-        wanted = body.station_id if body else None
-        if wanted is not None and db.get(Station, wanted) is None:
-            raise HTTPException(404, "Station not found.")
-        candidates = [
-            s
-            for s in db.scalars(stations_in_order())
-            if s.id not in busy and (wanted is None or s.id == wanted)
+        wanted = body.track_id if body else None
+        track = db.get(Track, wanted) if wanted is not None else None
+        if wanted is not None and track is None:
+            raise HTTPException(404, "Track not found.")
+
+        stations = [
+            s for s in db.scalars(stations_in_order()) if wanted is None or s.robot_type == wanted
         ]
-        states = await get_states(candidates, client)
-        station = next((s for s, state in zip(candidates, states) if state == "available"), None)
+        free = await free_station_ids(db, stations, client)
+        station = next((s for s in stations if s.id in free), None)
         if station is None:
-            if wanted is not None:
+            if track is not None:
                 raise HTTPException(
-                    409, "That station isn't free right now. Please pick another or try again soon."
+                    409, f"No {track.name} is free right now. Please pick another or try again soon."
                 )
             raise HTTPException(409, "No station is free right now. Please try again in a few minutes.")
 
@@ -83,6 +74,7 @@ async def create_session(
         session_id=session.id,
         station_id=station.id,
         robot_type=station.robot_type,
+        track_name=station.track.name,
         ends_at=now + SESSION_LENGTH,
         video_url=f"/video/{station.id}",  # placeholder until the camera stream exists
     )
