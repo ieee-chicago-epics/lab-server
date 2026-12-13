@@ -32,6 +32,7 @@ class Track(Base):
     id: Mapped[str] = mapped_column(String(50), primary_key=True)  # e.g. "arm"
     name: Mapped[str] = mapped_column(String(100))  # shown to students
     level: Mapped[str] = mapped_column(String(50))  # e.g. "Entry"
+    position: Mapped[int]  # display order, easiest first
 
     stations: Mapped[list["Station"]] = relationship(back_populates="track")
 

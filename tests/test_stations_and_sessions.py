@@ -21,12 +21,25 @@ def test_list_stations_shows_status(stations):
 
     assert response.status_code == 200
     assert response.json() == [
-        {"id": "arm-1", "robot_type": "arm", "track_name": "Robotic Arm", "status": "available"},
-        {"id": "mbot-1", "robot_type": "mbot", "track_name": "Maze Robot", "status": "offline"},
+        {
+            "id": "mbot-1",
+            "robot_type": "mbot",
+            "track_name": "Maze Robot",
+            "level": "Entry",
+            "status": "offline",
+        },
+        {
+            "id": "arm-1",
+            "robot_type": "arm",
+            "track_name": "Robotic Arm",
+            "level": "Intermediate",
+            "status": "available",
+        },
         {
             "id": "vehicle-1",
             "robot_type": "vehicle",
             "track_name": "Self-Driving Vehicle",
+            "level": "Advanced",
             "status": "offline",
         },
     ]
@@ -64,6 +77,32 @@ def test_create_session_skips_busy_and_offline_stations(db, stations):
     assert response.status_code == 201
     assert response.json()["station_id"] == "vehicle-1"
     assert response.json()["robot_type"] == "vehicle"
+
+
+def test_create_session_on_chosen_station(stations):
+    stations({"http://localhost:8001": "available", "http://localhost:8003": "available"})
+
+    response = client.post("/sessions", json={"station_id": "vehicle-1"})
+
+    assert response.status_code == 201
+    assert response.json()["station_id"] == "vehicle-1"
+
+
+def test_create_session_on_chosen_station_that_is_not_free(stations):
+    stations({"http://localhost:8001": "available", "http://localhost:8003": "running"})
+
+    response = client.post("/sessions", json={"station_id": "vehicle-1"})
+
+    assert response.status_code == 409
+    assert "That station isn't free" in response.json()["detail"]
+
+
+def test_create_session_on_unknown_station(stations):
+    stations({"http://localhost:8001": "available"})
+
+    response = client.post("/sessions", json={"station_id": "nope-1"})
+
+    assert response.status_code == 404
 
 
 def test_create_session_fails_when_no_station_is_free(stations):

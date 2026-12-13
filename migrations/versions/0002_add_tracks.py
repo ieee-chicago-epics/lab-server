@@ -15,10 +15,11 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 # The three learning tracks (see lab-docs). Stored here because every station needs one.
+# "position" sets the order they are shown in, easiest first.
 TRACKS = [
-    {"id": "arm", "name": "Robotic Arm", "level": "Intermediate"},
-    {"id": "mbot", "name": "Maze Robot", "level": "Entry"},
-    {"id": "vehicle", "name": "Self-Driving Vehicle", "level": "Intermediate/Advanced"},
+    {"id": "mbot", "name": "Maze Robot", "level": "Entry", "position": 1},
+    {"id": "arm", "name": "Robotic Arm", "level": "Intermediate", "position": 2},
+    {"id": "vehicle", "name": "Self-Driving Vehicle", "level": "Advanced", "position": 3},
 ]
 
 
@@ -28,6 +29,7 @@ def upgrade() -> None:
         sa.Column("id", sa.String(length=50), nullable=False),
         sa.Column("name", sa.String(length=100), nullable=False),
         sa.Column("level", sa.String(length=50), nullable=False),
+        sa.Column("position", sa.Integer(), nullable=False),
         sa.PrimaryKeyConstraint("id"),
     )
     op.bulk_insert(tracks, TRACKS)

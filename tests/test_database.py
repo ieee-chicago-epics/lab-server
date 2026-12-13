@@ -31,12 +31,16 @@ def test_migration_creates_all_tables(db_url):
     assert {"tracks", "users", "stations", "sessions", "runs"} <= tables
 
 
-def test_migration_adds_the_three_tracks(db_url):
+def test_migration_adds_the_three_tracks_in_order(db_url):
     command.upgrade(alembic_config(db_url), "head")
 
     with Session(create_engine(db_url)) as db:
-        names = {t.id: t.name for t in db.scalars(select(Track))}
-    assert names == {"arm": "Robotic Arm", "mbot": "Maze Robot", "vehicle": "Self-Driving Vehicle"}
+        tracks = [(t.id, t.name, t.level) for t in db.scalars(select(Track).order_by(Track.position))]
+    assert tracks == [
+        ("mbot", "Maze Robot", "Entry"),
+        ("arm", "Robotic Arm", "Intermediate"),
+        ("vehicle", "Self-Driving Vehicle", "Advanced"),
+    ]
 
 
 def test_migration_matches_models(db_url):

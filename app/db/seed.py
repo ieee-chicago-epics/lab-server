@@ -12,8 +12,8 @@ FAKE_USER_EMAIL = "student@example.com"
 
 # Mock stations, one per track. Each mock station runs on its own port.
 MOCK_STATIONS = [
-    {"id": "arm-1", "robot_type": "arm", "address": "http://localhost:8001"},
     {"id": "mbot-1", "robot_type": "mbot", "address": "http://localhost:8002"},
+    {"id": "arm-1", "robot_type": "arm", "address": "http://localhost:8001"},
     {"id": "vehicle-1", "robot_type": "vehicle", "address": "http://localhost:8003"},
 ]
 

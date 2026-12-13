@@ -78,15 +78,15 @@ Draft. Agree on any change before building it.
 | GET | `/auth/login` | Start Google sign-in | Redirect to Google |
 | GET | `/auth/callback` | Google sends the user back here | Sets session cookie, redirects to app |
 | GET | `/me` | Current user | `{id, name, email}` |
-| GET | `/stations` | List stations and their status | `[{id, robot_type, track_name, status}]` |
-| POST | `/sessions` | Join a free station | `{session_id, station_id, robot_type, ends_at, video_url}` |
+| GET | `/stations` | List stations and their status, in track order | `[{id, robot_type, track_name, level, status}]` |
+| POST | `/sessions` | Join a station: `{station_id}` to choose one, or no body for any free station | `{session_id, station_id, robot_type, ends_at, video_url}` |
 | POST | `/sessions/{id}/runs` | Submit code `{code}` | `{run_id}` (201) or `{errors: [{line, message}]}` (400) |
 | POST | `/runs/{id}/stop` | Stop a running program | `{ok}` |
 | POST | `/sessions/{id}/reset-robot` | Send the robot home | `{ok}` |
 | POST | `/sessions/{id}/end` | End the session early | `{ok}` |
 | WS | `/sessions/{id}/stream` | Live events | see below |
 
-**Tracks** (`robot_type` is the track id): `arm` = Robotic Arm, `mbot` = Maze Robot, `vehicle` = Self-Driving Vehicle. They are stored in the `tracks` table and added by the migrations.
+**Tracks** (`robot_type` is the track id), in display order: `mbot` = Maze Robot (Entry), `arm` = Robotic Arm (Intermediate), `vehicle` = Self-Driving Vehicle (Advanced). They are stored in the `tracks` table and added by the migrations.
 
 **WebSocket events** (JSON, one per message):
 
@@ -149,7 +149,7 @@ With the containers running, in a second terminal:
 
 ```bash
 docker compose exec backend alembic upgrade head    # create or update the tables
-docker compose exec backend python -m app.db.seed   # add the fake user and mock stations arm-1, mbot-1, vehicle-1
+docker compose exec backend python -m app.db.seed   # add the fake user and mock stations mbot-1, arm-1, vehicle-1
 ```
 
 Both commands are safe to run again. Run `alembic upgrade head` again whenever you pull new migrations.
