@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.db.database import get_db
 from app.db.models import Run
 from app.db.models import Session as LabSession
+from app.realtime.hub import Hub, get_hub
 from app.stations.client import StationClient, StationUnavailable, get_station_client
 
 router = APIRouter()
@@ -63,6 +64,7 @@ async def submit_run(
     body: RunIn,
     db: Session = Depends(get_db),
     client: StationClient = Depends(get_station_client),
+    hub: Hub = Depends(get_hub),
 ) -> RunOut | JSONResponse:
     session = db.get(LabSession, session_id)
     if session is None:
@@ -95,6 +97,7 @@ async def submit_run(
         end_run(db, run, "error")
         raise HTTPException(409, f"The station can't run this right now: {reason or 'unknown reason'}.")
 
+    await hub.send(session.id, {"type": "run_started", "run_id": run.id})
     return RunOut(run_id=run.id)
 
 
