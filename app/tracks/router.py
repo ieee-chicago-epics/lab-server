@@ -1,5 +1,3 @@
-from datetime import UTC, datetime
-
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -21,8 +19,8 @@ class TrackOut(BaseModel):
 
 
 async def free_station_ids(db: Session, stations: list[Station], client: StationClient) -> set[str]:
-    """Stations whose robot reports "available" and that no student holds."""
-    held = busy_station_ids(db, datetime.now(UTC))
+    """Stations whose robot reports "available", that no student holds and that aren't resetting."""
+    held = busy_station_ids(db)
     candidates = [s for s in stations if s.id not in held]
     states = await get_states(candidates, client)
     return {s.id for s, state in zip(candidates, states) if state == "available"}

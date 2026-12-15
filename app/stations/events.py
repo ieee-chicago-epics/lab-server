@@ -10,6 +10,7 @@ from typing import Any
 
 import websockets
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.models import Run
@@ -44,6 +45,16 @@ async def handle_event(
             hub.station_states[station_id] = state
             for session_id in active_session_ids(session_factory, station_id):
                 await hub.send(session_id, {"type": "station_status", "status": state})
+
+    elif kind == "reset_done":
+        # The end-of-session reset finished: free the station, or leave it for a person.
+        with session_factory() as db:
+            station = db.get(Station, station_id)
+            if station is not None and station.reset_status == "resetting":
+                station.reset_status = None if event.get("ok") is True else "failed"
+                db.commit()
+                if station.reset_status == "failed":
+                    logger.warning("Station %s failed its reset; it needs attention", station_id)
 
     elif kind in ("output", "run_ended"):
         run_id = event.get("run_id")
@@ -128,8 +139,15 @@ async def listen_to_station(
 
 def start_listeners(session_factory: sessionmaker[Session], hub: Hub) -> list[asyncio.Task]:
     """Start one listener per station in the database."""
-    with session_factory() as db:
-        stations = [(s.id, s.address) for s in db.scalars(select(Station))]
+    try:
+        with session_factory() as db:
+            # Only the columns needed here, so a newer model doesn't break startup before migrating.
+            stations = list(db.execute(select(Station.id, Station.address)).tuples())
+    except SQLAlchemyError:
+        logger.error(
+            "Could not read the stations. Run `alembic upgrade head`, then restart the backend."
+        )
+        return []
     return [
         asyncio.create_task(listen_to_station(station_id, address, session_factory, hub))
         for station_id, address in stations

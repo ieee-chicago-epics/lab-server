@@ -42,6 +42,11 @@ class StationClient:
         data = await self._post(f"{address}/stop", {"run_id": run_id})
         return data.get("ok") is True
 
+    async def reset(self, address: str, kind: str) -> bool:
+        """Ask a station to reset ("home" or "full"). Returns the station's "accepted"."""
+        data = await self._post(f"{address}/reset", {"kind": kind})
+        return data.get("accepted") is True
+
     async def _post(self, url: str, body: dict) -> dict:
         try:
             response = await self.http.post(url, json=body, timeout=STATION_TIMEOUT_S)
