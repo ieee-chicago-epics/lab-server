@@ -10,6 +10,8 @@ from app.db.database import get_db
 from app.db.models import Session as LabSession
 from app.db.models import Track, User
 from app.db.seed import FAKE_USER_EMAIL
+from app.realtime.hub import Hub, get_hub
+from app.sessions.ending import end_session
 from app.stations.client import StationClient, get_station_client
 from app.stations.router import stations_in_order
 from app.tracks.router import free_station_ids
@@ -78,3 +80,18 @@ async def create_session(
         ends_at=now + SESSION_LENGTH,
         video_url=f"/video/{station.id}",  # placeholder until the camera stream exists
     )
+
+
+@router.post("/sessions/{session_id}/end")
+async def leave_session(
+    session_id: str,
+    db: Session = Depends(get_db),
+    client: StationClient = Depends(get_station_client),
+    hub: Hub = Depends(get_hub),
+) -> dict[str, bool]:
+    """The student leaves early. Ending a session that already ended is fine."""
+    session = db.get(LabSession, session_id)
+    if session is None:
+        raise HTTPException(404, "Session not found.")
+    await end_session(db, session, client, hub, "left")
+    return {"ok": True}

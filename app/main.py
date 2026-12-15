@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -7,6 +8,7 @@ from app.db.database import SessionLocal
 from app.realtime.hub import hub
 from app.realtime.router import router as realtime_router
 from app.runs.router import router as runs_router
+from app.sessions.ending import end_expired_sessions_forever
 from app.sessions.router import router as sessions_router
 from app.stations.events import start_listeners
 from app.stations.router import router as stations_router
@@ -17,6 +19,8 @@ from app.tracks.router import router as tracks_router
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Listen to every station's event stream while the app runs.
     tasks = start_listeners(SessionLocal, hub)
+    # End sessions whose time is up.
+    tasks.append(asyncio.create_task(end_expired_sessions_forever(SessionLocal, hub)))
     yield
     for task in tasks:
         task.cancel()

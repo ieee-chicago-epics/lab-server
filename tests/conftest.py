@@ -26,8 +26,10 @@ class FakeStationClient:
         self.states = states  # address -> state; unknown addresses are offline
         self.run_reply: tuple[bool, str | None] | None = (True, None)  # None = no answer
         self.stop_reply: bool | None = True  # None = no answer
+        self.reset_reply: bool | None = True  # None = no answer
         self.runs: list[dict] = []
         self.stops: list[dict] = []
+        self.resets: list[dict] = []
 
     async def get_state(self, address: str) -> str:
         return self.states.get(address, "offline")
@@ -43,6 +45,12 @@ class FakeStationClient:
         if self.stop_reply is None:
             raise StationUnavailable("no answer")
         return self.stop_reply
+
+    async def reset(self, address, kind):
+        self.resets.append({"address": address, "kind": kind})
+        if self.reset_reply is None:
+            raise StationUnavailable("no answer")
+        return self.reset_reply
 
 
 @pytest.fixture

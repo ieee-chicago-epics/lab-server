@@ -45,6 +45,9 @@ class Station(Base):
         ForeignKey("tracks.id", name="fk_stations_robot_type_tracks")
     )
     address: Mapped[str] = mapped_column(String(200))  # e.g. "http://localhost:8001"
+    # Set while the station is being reset after a session: "resetting", or "failed" if the
+    # reset didn't succeed. The station isn't offered to students until it is cleared.
+    reset_status: Mapped[str | None] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     track: Mapped[Track] = relationship(back_populates="stations")

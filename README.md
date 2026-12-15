@@ -144,7 +144,7 @@ Draft. Agree on any change before building it.
 | POST | `/sessions/{id}/runs` | Submit code `{code}` | `{run_id}` (201) or `{errors: [{line, message}]}` (400) |
 | POST | `/runs/{id}/stop` | Stop a running program | `{ok}` |
 | POST | `/sessions/{id}/reset-robot` | Send the robot home | `{ok}` |
-| POST | `/sessions/{id}/end` | End the session early | `{ok}` |
+| POST | `/sessions/{id}/end` | Leave early: stops the program and starts the station's full reset | `{ok}` |
 | WS | `/sessions/{id}/stream` | Live events | see below |
 
 **Tracks** (`robot_type` is the track id), in display order: `mbot` = Maze Robot (Entry), `arm` = Robotic Arm (Intermediate), `vehicle` = Self-Driving Vehicle (Advanced). Tracks are stored in the `tracks` table and added by the migrations. The seed adds one mock station per robot: `mbot-1`…`mbot-5`, `arm-1`, `arm-2`, `vehicle-1`…`vehicle-3`. A station is free when its robot reports `available` and no student holds it; `GET /stations` shows a held station as `in_use`.
@@ -157,7 +157,10 @@ Draft. Agree on any change before building it.
 {"type": "run_ended", "run_id": "...", "reason": "finished | stopped | error | timeout", "exit_code": 0}
 {"type": "station_status", "status": "available | running | resetting | charging | needs_attention | offline"}
 {"type": "timer", "ends_at": "2026-11-10T15:30:00Z"}
+{"type": "session_ended", "reason": "left | time_up"}
 ```
+
+**Ending a session:** when a student leaves or the time runs out (checked every few seconds), the backend stops any running program, sends `session_ended` to the browser and asks the station for a full reset. The station is not offered again until it sends `reset_done` with `ok: true`. If the reset is refused or fails, `GET /stations` shows the station as `needs_attention`, and it stays out of use until someone fixes it.
 
 ---
 
