@@ -147,7 +147,7 @@ Draft. Agree on any change before building it.
 | POST | `/sessions/{id}/end` | End the session early | `{ok}` |
 | WS | `/sessions/{id}/stream` | Live events | see below |
 
-**Tracks** (`robot_type` is the track id), in display order: `mbot` = Maze Robot (Entry), `arm` = Robotic Arm (Intermediate), `vehicle` = Self-Driving Vehicle (Advanced). The seed adds one mock station per unit in lab-docs: `mbot-1`…`mbot-5`, `arm-1`, `arm-2`, `vehicle-1`…`vehicle-3`. A station is free when its robot reports `available` and no student holds it; `GET /stations` shows a held station as `in_use`. They are stored in the `tracks` table and added by the migrations.
+**Tracks** (`robot_type` is the track id), in display order: `mbot` = Maze Robot (Entry), `arm` = Robotic Arm (Intermediate), `vehicle` = Self-Driving Vehicle (Advanced). Tracks are stored in the `tracks` table and added by the migrations. The seed adds one mock station per robot: `mbot-1`…`mbot-5`, `arm-1`, `arm-2`, `vehicle-1`…`vehicle-3`. A station is free when its robot reports `available` and no student holds it; `GET /stations` shows a held station as `in_use`.
 
 **WebSocket events** (JSON, one per message):
 
@@ -155,7 +155,7 @@ Draft. Agree on any change before building it.
 {"type": "run_started", "run_id": "..."}
 {"type": "output", "run_id": "...", "stream": "stdout", "text": "Moving joint 1...\n"}
 {"type": "run_ended", "run_id": "...", "reason": "finished | stopped | error | timeout", "exit_code": 0}
-{"type": "station_status", "status": "available | running | resetting | needs_attention | offline"}
+{"type": "station_status", "status": "available | running | resetting | charging | needs_attention | offline"}
 {"type": "timer", "ends_at": "2026-11-10T15:30:00Z"}
 ```
 
@@ -167,15 +167,17 @@ Draft. Agree on any change before building it.
 lab-server/
 ├── app/
 │   ├── main.py          FastAPI app
-│   ├── auth/            Google sign-in, session cookies
-│   ├── sessions/        joining stations, timers, ending sessions
+│   ├── auth/            Google sign-in, session cookies (later)
+│   ├── tracks/          the three tracks and their availability
+│   ├── sessions/        joining a track, timers, ending sessions
 │   ├── runs/            code checks, run/stop, run records
-│   ├── stations/        Station API client, heartbeats, health, alerts
+│   ├── stations/        Station API client, station events, heartbeats, health
 │   ├── realtime/        WebSocket hub for browsers
-│   ├── db/              models, migrations
+│   ├── db/              models, database connection, seed data
 │   └── config.py
+├── migrations/          Alembic database migrations
 ├── tests/
-├── docker-compose.yml   backend + PostgreSQL (+ mock station)
+├── docker-compose.yml   backend + PostgreSQL
 ├── pyproject.toml
 └── README.md
 ```
