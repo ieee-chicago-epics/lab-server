@@ -55,6 +55,77 @@ def test_syntax_error_returns_line_and_sends_nothing(db, station, session_id):
     assert db.query(Run).count() == 0
 
 
+def test_disallowed_import_returns_its_line_and_sends_nothing(db, station, session_id):
+    response = submit(session_id, "import time\n\nimport os\n")
+
+    assert response.status_code == 400
+    errors = response.json()["errors"]
+    assert len(errors) == 1
+    assert errors[0]["line"] == 3
+    assert "'os'" in errors[0]["message"]
+    assert station.runs == []
+    assert db.query(Run).count() == 0
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "from lab import arm",
+        "import time",
+        "import math, random",
+        "import lab.arm",
+        "from time import sleep",
+    ],
+)
+def test_allowed_imports_are_accepted(station, session_id, code):
+    assert submit(session_id, code).status_code == 201
+
+
+@pytest.mark.parametrize(
+    ("code", "name"),
+    [
+        ("import os", "'os'"),
+        ("import os.path", "'os.path'"),
+        ("from subprocess import run", "'subprocess'"),
+        ("import time, socket", "'socket'"),
+        ("from . import secrets", "'.'"),
+        ("def f():\n    import sys\n", "'sys'"),  # nested imports count too
+        ("import labx", "'labx'"),  # only the module "lab", not names starting with it
+    ],
+)
+def test_disallowed_imports_are_rejected(station, session_id, code, name):
+    response = submit(session_id, code)
+
+    assert response.status_code == 400
+    assert name in response.json()["errors"][0]["message"]
+    assert station.runs == []
+
+
+def test_every_disallowed_import_is_reported(station, session_id):
+    response = submit(session_id, "import os\nimport time\nfrom sys import argv\n")
+
+    assert response.status_code == 400
+    assert [error["line"] for error in response.json()["errors"]] == [1, 3]
+
+
+def test_oversized_code_is_rejected(db, station, session_id):
+    response = submit(session_id, "x = 1\n" * 4000)  # 24 KB
+
+    assert response.status_code == 400
+    errors = response.json()["errors"]
+    assert len(errors) == 1
+    assert "too long" in errors[0]["message"]
+    assert "20 KB" in errors[0]["message"]
+    assert station.runs == []
+    assert db.query(Run).count() == 0
+
+
+def test_code_at_the_size_limit_is_accepted(station, session_id):
+    code = "#" * (20 * 1024)
+
+    assert submit(session_id, code).status_code == 201
+
+
 def test_station_rejects_run(db, station, session_id):
     station.run_reply = (False, "busy")
 

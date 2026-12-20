@@ -18,6 +18,11 @@ router = APIRouter()
 RUN_TIMEOUT_S = 60
 RUN_MEMORY_MB = 256
 
+# Friendly checks before code reaches a station. They catch mistakes early; the real
+# security boundary is the station's container.
+ALLOWED_IMPORTS = {"lab", "math", "random", "time"}
+MAX_CODE_BYTES = 20 * 1024
+
 
 class RunIn(BaseModel):
     code: str
@@ -36,15 +41,46 @@ class CodeErrorsOut(BaseModel):
     errors: list[CodeError]
 
 
-def check_syntax(code: str) -> list[CodeError]:
-    """Return syntax errors with line numbers. Empty list means the code parses."""
+def check_code(code: str) -> list[CodeError]:
+    """Return problems with line numbers: size, then syntax, then imports. Empty means OK."""
+    size = len(code.encode("utf-8"))
+    if size > MAX_CODE_BYTES:
+        return [
+            CodeError(
+                line=1,
+                message=f"Your code is too long ({size // 1024} KB). The limit is {MAX_CODE_BYTES // 1024} KB.",
+            )
+        ]
     try:
-        ast.parse(code)
+        tree = ast.parse(code)
     except SyntaxError as error:
         return [CodeError(line=error.lineno or 1, message=error.msg)]
     except ValueError as error:  # e.g. null bytes in the code
         return [CodeError(line=1, message=str(error))]
-    return []
+    return check_imports(tree)
+
+
+def check_imports(tree: ast.AST) -> list[CodeError]:
+    """Report every import of a module that isn't on the allow-list, with its line."""
+    allowed = ", ".join(sorted(ALLOWED_IMPORTS))
+    errors = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            # "from . import x" has no module and a level above 0
+            names = [("." * node.level) + (node.module or "")]
+        else:
+            continue
+        for name in names:
+            if name.split(".")[0] not in ALLOWED_IMPORTS:
+                errors.append(
+                    CodeError(
+                        line=node.lineno,
+                        message=f"You can't import {name!r} here. You can import: {allowed}.",
+                    )
+                )
+    return sorted(errors, key=lambda error: error.line)
 
 
 def end_run(db: Session, run: Run, status: str) -> None:
@@ -57,7 +93,12 @@ def end_run(db: Session, run: Run, status: str) -> None:
     "/sessions/{session_id}/runs",
     status_code=201,
     response_model=RunOut,
-    responses={400: {"model": CodeErrorsOut, "description": "The code has syntax errors"}},
+    responses={
+        400: {
+            "model": CodeErrorsOut,
+            "description": "The code is too long, has syntax errors or imports something not allowed",
+        }
+    },
 )
 async def submit_run(
     session_id: str,
@@ -75,7 +116,7 @@ async def submit_run(
     if session.ended_at is not None or ends_at <= datetime.now(UTC):
         raise HTTPException(409, "This session has ended.")
 
-    errors = check_syntax(body.code)
+    errors = check_code(body.code)
     if errors:
         return JSONResponse(
             status_code=400,

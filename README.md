@@ -149,6 +149,8 @@ Draft. Agree on any change before building it.
 
 **Tracks** (`robot_type` is the track id), in display order: `mbot` = Maze Robot (Entry), `arm` = Robotic Arm (Intermediate), `vehicle` = Self-Driving Vehicle (Advanced). Tracks are stored in the `tracks` table and added by the migrations. The seed adds one mock station per robot: `mbot-1`…`mbot-5`, `arm-1`, `arm-2`, `vehicle-1`…`vehicle-3`. A station is free when its robot reports `available` and no student holds it; `GET /stations` shows a held station as `in_use`.
 
+**Code checks:** before code is sent to a station, `POST /sessions/{id}/runs` checks it and answers 400 with `{errors: [{line, message}]}` if the code is over 20 KB, has a syntax error, or imports anything other than `lab`, `math`, `random` and `time` (each such import is reported with its line). These checks only catch mistakes early; the real security is the station's container.
+
 **WebSocket events** (JSON, one per message):
 
 ```json
