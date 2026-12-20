@@ -46,6 +46,11 @@ async def handle_event(
             for session_id in active_session_ids(session_factory, station_id):
                 await hub.send(session_id, {"type": "station_status", "status": state})
 
+    elif kind == "reset_progress":
+        # Progress of a reset. Only a session still in progress (the Reset robot button) sees it.
+        for session_id in active_session_ids(session_factory, station_id):
+            await hub.send(session_id, event)
+
     elif kind == "reset_done":
         # The end-of-session reset finished: free the station, or leave it for a person.
         with session_factory() as db:
