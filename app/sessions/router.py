@@ -12,7 +12,7 @@ from app.db.models import Track, User
 from app.db.seed import FAKE_USER_EMAIL
 from app.realtime.hub import Hub, get_hub
 from app.sessions.ending import end_session
-from app.stations.client import StationClient, get_station_client
+from app.stations.client import StationClient, StationUnavailable, get_station_client
 from app.stations.router import stations_in_order
 from app.tracks.router import free_station_ids
 
@@ -94,4 +94,31 @@ async def leave_session(
     if session is None:
         raise HTTPException(404, "Session not found.")
     await end_session(db, session, client, hub, "left")
+    return {"ok": True}
+
+
+@router.post("/sessions/{session_id}/reset-robot")
+async def reset_robot(
+    session_id: str,
+    db: Session = Depends(get_db),
+    client: StationClient = Depends(get_station_client),
+) -> dict[str, bool]:
+    """Send the robot back to its start position. Progress comes as reset_progress events."""
+    session = db.get(LabSession, session_id)
+    if session is None:
+        raise HTTPException(404, "Session not found.")
+    ends_at = session.ends_at
+    if ends_at.tzinfo is None:  # SQLite drops the time zone
+        ends_at = ends_at.replace(tzinfo=UTC)
+    if session.ended_at is not None or ends_at <= datetime.now(UTC):
+        raise HTTPException(409, "This session has ended.")
+    if any(run.status == "running" for run in session.runs):
+        raise HTTPException(409, "Your program is still running. Stop it before resetting the robot.")
+
+    try:
+        accepted = await client.reset(session.station.address, "home")
+    except StationUnavailable:
+        raise HTTPException(503, "The station isn't answering. Please try again.")
+    if not accepted:
+        raise HTTPException(409, "The station can't reset the robot right now. Please try again.")
     return {"ok": True}

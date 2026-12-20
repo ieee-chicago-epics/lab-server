@@ -158,7 +158,10 @@ Draft. Agree on any change before building it.
 {"type": "station_status", "status": "available | running | resetting | charging | needs_attention | offline"}
 {"type": "timer", "ends_at": "2026-11-10T15:30:00Z"}
 {"type": "session_ended", "reason": "left | time_up"}
+{"type": "reset_progress", "step": "stop | robot | environment | verify", "status": "ok | failed"}
 ```
+
+**Reset robot:** `POST /sessions/{id}/reset-robot` asks the station to send the robot home (`/reset` with `kind: "home"`). It is refused with 409 while a program is running (stop it first) or after the session has ended, and with 503 if the station doesn't answer. The station's `reset_progress` events are passed on to the browser.
 
 **Ending a session:** when a student leaves or the time runs out (checked every few seconds), the backend stops any running program, sends `session_ended` to the browser and asks the station for a full reset. The station is not offered again until it sends `reset_done` with `ok: true`. If the reset is refused or fails, `GET /stations` shows the station as `needs_attention`, and it stays out of use until someone fixes it.
 
