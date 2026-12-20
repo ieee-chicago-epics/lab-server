@@ -17,6 +17,7 @@ from app.db.models import Run
 from app.db.models import Session as LabSession
 from app.db.models import Station
 from app.realtime.hub import Hub
+from app.stations.tracker import get_tracker
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,10 @@ async def handle_event(
 
     if kind == "heartbeat":
         state = event.get("state")
-        if isinstance(state, str) and hub.station_states.get(station_id) != state:
+        if not isinstance(state, str):
+            return
+        get_tracker().heartbeat(station_id, state)
+        if hub.station_states.get(station_id) != state:
             hub.station_states[station_id] = state
             for session_id in active_session_ids(session_factory, station_id):
                 await hub.send(session_id, {"type": "station_status", "status": state})
@@ -55,6 +59,16 @@ async def handle_event(
                 db.commit()
                 if station.reset_status == "failed":
                     logger.warning("Station %s failed its reset; it needs attention", station_id)
+
+    elif kind == "fault":
+        # Something is wrong with the station: keep it out of use until a person fixes it.
+        message = event.get("message")
+        with session_factory() as db:
+            station = db.get(Station, station_id)
+            if station is not None:
+                station.fault = message if isinstance(message, str) and message else "unknown fault"
+                db.commit()
+        logger.warning("Station %s reported a fault: %r", station_id, message)
 
     elif kind in ("output", "run_ended"):
         run_id = event.get("run_id")

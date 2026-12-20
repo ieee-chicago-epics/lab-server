@@ -14,6 +14,7 @@ from app.realtime.hub import Hub, get_hub
 from app.sessions.ending import end_session
 from app.stations.client import StationClient, get_station_client
 from app.stations.router import stations_in_order
+from app.stations.tracker import StationTracker, get_tracker
 from app.tracks.router import free_station_ids
 
 router = APIRouter()
@@ -42,7 +43,7 @@ class SessionOut(BaseModel):
 async def create_session(
     body: SessionIn | None = None,
     db: Session = Depends(get_db),
-    client: StationClient = Depends(get_station_client),
+    tracker: StationTracker = Depends(get_tracker),
 ) -> SessionOut:
     # Google sign-in comes later; until then everyone is the seeded fake user.
     user = db.scalar(select(User).where(User.email == FAKE_USER_EMAIL))
@@ -59,7 +60,7 @@ async def create_session(
         stations = [
             s for s in db.scalars(stations_in_order()) if wanted is None or s.robot_type == wanted
         ]
-        free = await free_station_ids(db, stations, client)
+        free = free_station_ids(db, stations, tracker)
         station = next((s for s in stations if s.id in free), None)
         if station is None:
             if track is not None:

@@ -1,4 +1,3 @@
-import asyncio
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import Select, select
@@ -7,7 +6,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.db.database import get_db
 from app.db.models import Session as LabSession
 from app.db.models import Station, Track
-from app.stations.client import StationClient, get_station_client
+from app.stations.tracker import StationTracker, get_tracker
 
 router = APIRouter()
 
@@ -31,24 +30,22 @@ def stations_in_order() -> Select[tuple[Station]]:
 
 
 def busy_station_ids(db: Session) -> set[str]:
-    """Stations a student holds, or that are still being reset after a session.
+    """Stations a student holds, that are still being reset after a session, or that reported
+    a fault.
 
     A session whose time is up holds its station until it is ended (within a few seconds),
     so the station is never handed out before its reset starts.
     """
     held = db.scalars(select(LabSession.station_id).where(LabSession.ended_at.is_(None)))
-    resetting = db.scalars(select(Station.id).where(Station.reset_status.is_not(None)))
-    return set(held) | set(resetting)
-
-
-async def get_states(stations: list[Station], client: StationClient) -> list[str]:
-    """Ask all stations for their state at the same time."""
-    return await asyncio.gather(*(client.get_state(s.address) for s in stations))
+    out_of_use = db.scalars(
+        select(Station.id).where(Station.reset_status.is_not(None) | Station.fault.is_not(None))
+    )
+    return set(held) | set(out_of_use)
 
 
 def shown_status(db: Session, station: Station, state: str) -> str:
     """What admins see: the backend's own view first, then the robot's state."""
-    if station.reset_status == "failed":
+    if station.reset_status == "failed" or station.fault is not None:
         return "needs_attention"
     if station.reset_status == "resetting":
         return "resetting"
@@ -64,11 +61,10 @@ def shown_status(db: Session, station: Station, state: str) -> str:
 @router.get("/stations")
 async def list_stations(
     db: Session = Depends(get_db),
-    client: StationClient = Depends(get_station_client),
+    tracker: StationTracker = Depends(get_tracker),
 ) -> list[StationOut]:
     stations = list(db.scalars(stations_in_order()))
-    states = await get_states(stations, client)
-    states = [shown_status(db, s, state) for s, state in zip(stations, states)]
+    states = [shown_status(db, s, tracker.state(s.id)) for s in stations]
     return [
         StationOut(
             id=s.id,

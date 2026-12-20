@@ -48,6 +48,9 @@ class Station(Base):
     # Set while the station is being reset after a session: "resetting", or "failed" if the
     # reset didn't succeed. The station isn't offered to students until it is cleared.
     reset_status: Mapped[str | None] = mapped_column(String(20))
+    # The message of the last fault the station reported. The station isn't offered to students
+    # while it is set; a person clears it after fixing the station.
+    fault: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     track: Mapped[Track] = relationship(back_populates="stations")

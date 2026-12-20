@@ -162,6 +162,8 @@ Draft. Agree on any change before building it.
 
 **Ending a session:** when a student leaves or the time runs out (checked every few seconds), the backend stops any running program, sends `session_ended` to the browser and asks the station for a full reset. The station is not offered again until it sends `reset_done` with `ok: true`. If the reset is refused or fails, `GET /stations` shows the station as `needs_attention`, and it stays out of use until someone fixes it.
 
+**Station health and alerts:** the backend keeps each station's state from the heartbeats on its `/events` stream, so `/tracks`, `/stations` and joining a session don't ask every station for its status. A station that sends no heartbeat for 15 seconds is `offline`, and browsers in a session on it get a `station_status` event. A station also `needs_attention` when it sends a `fault` event (the message is saved in `stations.fault`); like a failed reset, it isn't offered to students until a person clears it in the database. Every few seconds the backend checks each station and sends an alert to the webhook in `ALERT_WEBHOOK_URL` (Discord or Slack) when a station goes `offline` or `needs_attention`, and when it recovers. Without a webhook URL, alerts are only logged.
+
 ---
 
 ## Suggested structure
