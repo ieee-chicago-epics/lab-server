@@ -11,6 +11,7 @@ from app.runs.router import router as runs_router
 from app.sessions.ending import end_expired_sessions_forever
 from app.sessions.router import router as sessions_router
 from app.stations.events import start_listeners
+from app.stations.health import check_stations_forever
 from app.stations.router import router as stations_router
 from app.tracks.router import router as tracks_router
 
@@ -21,6 +22,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     tasks = start_listeners(SessionLocal, hub)
     # End sessions whose time is up.
     tasks.append(asyncio.create_task(end_expired_sessions_forever(SessionLocal, hub)))
+    # Mark stations offline when heartbeats stop, and send alerts.
+    tasks.append(asyncio.create_task(check_stations_forever(SessionLocal, hub)))
     yield
     for task in tasks:
         task.cancel()
